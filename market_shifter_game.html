@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Market Shifter Challenge</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the game board */
+        .market-graph {
+            height: 300px;
+            background-color: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #4a5568;
+            margin-bottom: 1.5rem;
+        }
+        /* Custom focus styles */
+        .btn-option:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4" style="font-family: 'Inter', sans-serif;">
+
+    <div id="game-container" class="bg-white p-6 md:p-10 rounded-xl shadow-2xl w-full max-w-4xl border-t-8 border-indigo-600">
+        <h1 class="4xl font-extrabold text-gray-800 mb-2 text-center">
+            🥑 Market Shifter Challenge
+        </h1>
+        <p class="text-center text-gray-500 mb-6">Analyze the event and predict the curve shift to earn cash! **Goal: Complete 10 unique rounds.**</p>
+
+        <!-- Game Status and Scoreboard -->
+        <div class="flex justify-around items-center bg-indigo-50 p-4 rounded-lg mb-6 shadow-inner">
+            <div class="text-center">
+                <p class="text-xs font-semibold uppercase text-indigo-500">Cash</p>
+                <p id="cash-score" class="text-2xl font-bold text-indigo-700">₱0.00</p>
+            </div>
+            <div class="text-center">
+                <p class="text-xs font-semibold uppercase text-indigo-500">Correct Streak</p>
+                <p id="streak" class="2xl font-bold text-indigo-700">0</p>
+            </div>
+            <div class="text-center">
+                <p class="text-xs font-semibold uppercase text-indigo-500">Round</p>
+                <p id="round-number" class="2xl font-bold text-indigo-700">0 / 10</p>
+            </div>
+        </div>
+
+        <!-- Scenario Display -->
+        <div class="mb-8">
+            <h3 class="text-xl font-semibold text-gray-700 mb-2">Market Scenario (The Market for Avocados):</h3>
+            <div class="bg-yellow-50 border-l-4 border-yellow-500 p-4 rounded-lg shadow-md">
+                <p id="scenario-text" class="text-lg font-medium text-gray-800">Click START GAME to begin...</p>
+            </div>
+        </div>
+
+        <!-- Prediction Options -->
+        <div id="options-area" class="grid grid-cols-2 gap-4">
+            <!-- Options will be populated here -->
+        </div>
+
+        <!-- Game Control Buttons -->
+        <div class="flex justify-center mt-8">
+            <button id="start-button" onclick="startGame()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-150 transform hover:scale-105">
+                START GAME
+            </button>
+            <button id="next-button" onclick="nextRound()" class="hidden bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-150 transform hover:scale-105 ml-4">
+                NEXT SCENARIO
+            </button>
+        </div>
+
+        <!-- Feedback Modal/Area -->
+        <div id="feedback-area" class="mt-6 p-4 rounded-lg text-center hidden">
+            <p id="feedback-text" class="text-xl font-semibold"></p>
+            <p id="result-text" class="text-lg mt-2"></p>
+        </div>
+
+    </div>
+
+    <script>
+        // Game Constants
+        const MAX_ROUNDS = 10;
+        
+        // Game State Variables
+        let cash = 0; // Starting cash is 0
+        let streak = 0;
+        let round = 0;
+        let correctInARow = 0; // Tracks consecutive correct answers for the end game win condition
+        let currentScenario = null;
+        let gameActive = false;
+        let usedScenarioIndices = []; // New array to ensure unique rounds
+
+        // The Scenarios (Avocado Market) - Expanded for variety
+        const allScenarios = [
+            // Demand Increases (Right Shift)
+            { id: 1, text: "Avocados become the #1 most popular food on all social media apps this week.", shifter: "Demand", direction: "Right", explanation: "Popularity (Tastes) increased, making buyers want MORE avocados.", result_P: "UP (Price Rises)", result_Q: "UP (Quantity Rises)" },
+            { id: 2, text: "The price of taco chips (which people always eat with guacamole) gets very cheap.", shifter: "Demand", direction: "Right", explanation: "When the price of a partner product (Complementary Good) goes down, you buy more of both goods.", result_P: "UP (Price Rises)", result_Q: "UP (Quantity Rises)" },
+            { id: 3, text: "The government passes a law that dramatically increases the number of people in the country.", shifter: "Demand", direction: "Right", explanation: "The number of buyers increased, raising demand.", result_P: "UP (Price Rises)", result_Q: "UP (Quantity Rises)" },
+            // Demand Decreases (Left Shift)
+            { id: 4, text: "Scientists create a new green paste that tastes just like avocado but costs half the price.", shifter: "Demand", direction: "Left", explanation: "A cheaper, identical SUBSTITUTE appeared, causing buyers to switch away from real avocados.", result_P: "DOWN (Price Falls)", result_Q: "DOWN (Quantity Falls)" },
+            { id: 5, text: "Everyone in the country suddenly has much less spending money this month.", shifter: "Demand", direction: "Left", explanation: "Income decreased, and for a product people love (Normal Good), buyers want LESS.", result_P: "DOWN (Price Falls)", result_Q: "DOWN (Quantity Falls)" },
+            { id: 6, text: "A new study reveals that avocados are surprisingly high in bad cholesterol.", shifter: "Demand", direction: "Left", explanation: "Tastes & Preferences decreased due to bad health news.", result_P: "DOWN (Price Falls)", result_Q: "DOWN (Quantity Falls)" },
+            // Supply Increases (Right Shift)
+            { id: 7, text: "Farmers invent a new super-machine that picks and packs avocados 10 times faster.", shifter: "Supply", direction: "Right", explanation: "Improved Technology makes it cheaper/easier to produce, so sellers offer MORE.", result_P: "DOWN (Price Falls)", result_Q: "UP (Quantity Rises)" },
+            { id: 8, text: "The government gives avocado farmers free money (a subsidy) to help them grow more crops.", shifter: "Supply", direction: "Right", explanation: "Subsidies (free money) lower the cost of production, so sellers offer MORE.", result_P: "DOWN (Price Falls)", result_Q: "UP (Quantity Rises)" },
+            { id: 9, text: "More and more people decide to become avocado farmers because it's so profitable.", shifter: "Supply", direction: "Right", explanation: "The number of sellers increased, raising market supply.", result_P: "DOWN (Price Falls)", result_Q: "UP (Quantity Rises)" },
+            // Supply Decreases (Left Shift)
+            { id: 10, text: "The cost of the special boxes and trucks used to ship avocados goes way up.", shifter: "Supply", direction: "Left", explanation: "Input Costs (materials needed to make the product) increased, so sellers offer LESS.", result_P: "UP (Price Rises)", result_Q: "DOWN (Quantity Falls)" },
+            { id: 11, text: "A big storm destroys half the avocado trees on all the farms this season.", shifter: "Supply", direction: "Left", explanation: "Natural Conditions worsened, making it harder to produce, so sellers offer LESS.", result_P: "UP (Price Rises)", result_Q: "DOWN (Quantity Falls)" },
+            { id: 12, text: "The government starts taxing avocado farms heavily to raise money.", shifter: "Supply", direction: "Left", explanation: "Taxes increase the cost of production, so sellers offer LESS.", result_P: "UP (Price Rises)", result_Q: "DOWN (Quantity Falls)" }
+        ];
+
+        // HTML element references
+        const optionArea = document.getElementById('options-area');
+        const feedbackArea = document.getElementById('feedback-area');
+        const scenarioText = document.getElementById('scenario-text');
+        const startButton = document.getElementById('start-button');
+        const nextButton = document.getElementById('next-button');
+        const cashScore = document.getElementById('cash-score');
+        const streakElement = document.getElementById('streak');
+        const roundElement = document.getElementById('round-number');
+
+        function updateScoreboard() {
+            // Use toFixed(2) to ensure the 0.00 format and prepend the Peso sign (₱)
+            cashScore.textContent = `₱${cash.toFixed(2)}`;
+            streakElement.textContent = streak;
+            roundElement.textContent = `${round} / ${MAX_ROUNDS}`;
+        }
+
+        function createOptionButtons() {
+            optionArea.innerHTML = '';
+            const choices = [
+                { id: "D_R", label: "Demand Shifts Right (D $\\rightarrow$)", shifter: "Demand", direction: "Right", color: "bg-red-500" },
+                { id: "D_L", label: "Demand Shifts Left (D $\\leftarrow$)", shifter: "Demand", direction: "Left", color: "bg-red-500" },
+                { id: "S_R", label: "Supply Shifts Right (S $\\rightarrow$)", shifter: "Supply", direction: "Right", color: "bg-green-500" },
+                { id: "S_L", label: "Supply Shifts Left (S $\\leftarrow$)", shifter: "Supply", direction: "Left", color: "bg-green-500" }
+            ];
+
+            choices.forEach(choice => {
+                const button = document.createElement('button');
+                button.id = choice.id;
+                button.className = `btn-option ${choice.color} text-white font-bold py-4 px-4 rounded-lg shadow-md transition duration-150 transform hover:scale-105 active:scale-95 text-sm md:text-base`;
+                button.innerHTML = choice.label;
+                button.onclick = () => checkAnswer(choice.shifter, choice.direction, button);
+                optionArea.appendChild(button);
+            });
+        }
+
+        function generateScenario() {
+            if (round >= MAX_ROUNDS) {
+                endGame();
+                return;
+            }
+
+            // Find an unused scenario index
+            let availableIndices = allScenarios.map((_, index) => index).filter(index => !usedScenarioIndices.includes(index));
+            
+            if (availableIndices.length === 0) {
+                 // Should not happen if allScenarios.length >= MAX_ROUNDS, but good fallback
+                endGame();
+                return;
+            }
+
+            const randomIndex = Math.floor(Math.random() * availableIndices.length);
+            const scenarioIndex = availableIndices[randomIndex];
+            
+            currentScenario = allScenarios[scenarioIndex];
+            usedScenarioIndices.push(scenarioIndex);
+            
+            scenarioText.textContent = currentScenario.text;
+            
+            // Re-enable all buttons for the new round
+            const buttons = optionArea.querySelectorAll('.btn-option');
+            buttons.forEach(btn => {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'bg-green-600', 'bg-red-600');
+                btn.classList.add('hover:bg-opacity-90');
+                if (btn.id.startsWith('D')) {
+                    btn.classList.add('bg-red-500');
+                } else {
+                    btn.classList.add('bg-green-500');
+                }
+            });
+
+            feedbackArea.classList.add('hidden');
+            nextButton.classList.add('hidden');
+            round++;
+            updateScoreboard();
+        }
+
+        function checkAnswer(playerShifter, playerDirection, clickedButton) {
+            // FIX: This guard clause relies on gameActive being true.
+            if (!gameActive) return;
+
+            const isCorrect = (playerShifter === currentScenario.shifter) && (playerDirection === currentScenario.direction);
+            const feedbackText = document.getElementById('feedback-text');
+            const resultText = document.getElementById('result-text');
+
+            // Disable all buttons after submission
+            const buttons = optionArea.querySelectorAll('.btn-option');
+            buttons.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:scale-105');
+            });
+
+            if (isCorrect) {
+                const points = 100 + (streak * 20); // Bonus for streak
+                cash += points;
+                streak++;
+                correctInARow++;
+                feedbackArea.classList.remove('hidden', 'bg-red-100', 'border-red-400', 'text-red-700');
+                feedbackArea.classList.add('bg-green-100', 'border-green-400', 'text-green-700');
+                feedbackArea.style.border = '1px solid';
+
+                feedbackText.textContent = `✅ CORRECT! You earned ₱${points.toFixed(2)}. Streak: ${streak}`;
+                resultText.innerHTML = `**Explanation:** ${currentScenario.explanation}<br>The new equilibrium is: **Price ${currentScenario.result_P}**, **Quantity ${currentScenario.result_Q}** (This is why the market shifts!).`;
+
+                // Highlight the correct button
+                clickedButton.classList.remove('bg-red-500', 'bg-green-500');
+                clickedButton.classList.add('bg-green-600');
+            } else {
+                cash -= 50; // Penalty
+                streak = 0;
+                correctInARow = 0; // Reset consecutive correct answers
+                feedbackArea.classList.remove('hidden', 'bg-green-100', 'border-green-400', 'text-green-700');
+                feedbackArea.classList.add('bg-red-100', 'border-red-400', 'text-red-700');
+                feedbackArea.style.border = '1px solid';
+
+                feedbackText.textContent = `❌ INCORRECT. You lost ₱50.00. Streak reset.`;
+                resultText.innerHTML = `**The correct answer was:** **${currentScenario.shifter}** shifts **${currentScenario.direction}**.<br>**Explanation:** ${currentScenario.explanation}<br>The new equilibrium is: **Price ${currentScenario.result_P}**, **Quantity ${currentScenario.result_Q}**`;
+
+                // Highlight the player's choice as incorrect (red) and the actual answer (green)
+                clickedButton.classList.remove('bg-red-500', 'bg-green-500');
+                clickedButton.classList.add('bg-red-600');
+
+                const correctAnswerId = (currentScenario.shifter === 'Demand' ? 'D' : 'S') + (currentScenario.direction === 'Right' ? '_R' : '_L');
+                const correctAnswerButton = document.getElementById(correctAnswerId);
+                if (correctAnswerButton) {
+                    correctAnswerButton.classList.remove('bg-red-500', 'bg-green-500');
+                    correctAnswerButton.classList.add('bg-green-600'); // Show correct answer
+                }
+
+            }
+
+            updateScoreboard();
+            
+            if (round < MAX_ROUNDS) {
+                 nextButton.classList.remove('hidden');
+            } else {
+                // If this was the final round, immediately show the end game button/message
+                endGame();
+            }
+        }
+
+        function endGame() {
+            gameActive = false;
+            nextButton.classList.add('hidden');
+            startButton.textContent = 'PLAY AGAIN';
+            startButton.onclick = startGame; // Changed to startGame for full reset
+            startButton.classList.remove('hidden');
+
+            const finalMessage = document.getElementById('feedback-text');
+            const finalResult = document.getElementById('result-text');
+
+            feedbackArea.classList.remove('hidden', 'bg-red-100', 'bg-green-100');
+            feedbackArea.classList.add('bg-blue-100', 'border-blue-400', 'text-blue-700');
+            feedbackArea.style.border = '1px solid';
+
+            let finalCash = cash; 
+            
+            if (correctInARow === MAX_ROUNDS) {
+                // Perfect game bonus
+                cash += 500; 
+                finalCash = cash;
+            }
+            
+            const cashDisplay = `₱${finalCash.toFixed(2)}`;
+            
+            let message = `Game Over! You completed ${MAX_ROUNDS} rounds. Your final cash is **${cashDisplay}**!`;
+            
+            if (correctInARow === MAX_ROUNDS) {
+                // Bonus is ₱500.00
+                message = `🎉 **PERFECT SCORE!** 🎉 You answered all ${MAX_ROUNDS} questions correctly on the first try! You win a **₱500.00 BONUS!** Your final cash is **${cashDisplay}**!`;
+            } else if (finalCash >= 1500) { // Adjusted high score threshold since starting cash is 0
+                 message = `Great job! You finished with a high score of **${cashDisplay}**. You're a market master!`;
+            }
+
+            finalMessage.innerHTML = `**GAME COMPLETE!**`;
+            finalResult.innerHTML = message;
+            scenarioText.textContent = "Thank you for playing the Market Shifter Challenge!";
+            optionArea.innerHTML = ''; // Clear options
+            
+            updateScoreboard();
+        }
+
+        function resetGame() {
+            // FIX: Removed setting gameActive=false here, as it's meant to prepare for activation, not deactivate.
+            cash = 0; 
+            streak = 0;
+            round = 0;
+            correctInARow = 0;
+            usedScenarioIndices = [];
+            
+            feedbackArea.classList.add('hidden');
+            startButton.classList.remove('hidden');
+            startButton.textContent = 'START GAME';
+            startButton.onclick = startGame;
+            scenarioText.textContent = "Click START GAME to begin...";
+            
+            updateScoreboard();
+        }
+
+
+        function startGame() {
+            // 1. Reset all state and UI elements
+            resetGame(); 
+            
+            // 2. Hide Start Button
+            startButton.classList.add('hidden');
+            
+            // 3. Create buttons (so they exist for the checkAnswer handler)
+            createOptionButtons(); 
+
+            // 4. ACTIVATE THE GAME (Crucial Fix)
+            gameActive = true; 
+            
+            // 5. Generate and enable buttons for the first scenario
+            generateScenario();
+        }
+
+        function nextRound() {
+            generateScenario();
+        }
+
+        // Initialize display on load
+        updateScoreboard();
+        
+    </script>
+</body>
+</html>
